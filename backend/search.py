@@ -25,7 +25,10 @@ def to_dict(chunk, filename, score):
 
 
 def vector_search(db: Session, workspace_id: int, query: str, limit: int = CANDIDATES):
-    query_vector = embed_texts([query])[0]
+    query_vector = embed_texts(
+        [query],
+        task_type="RETRIEVAL_QUERY",
+    )[0]
     distance = Chunk.embedding.cosine_distance(query_vector)
 
     rows = db.execute(

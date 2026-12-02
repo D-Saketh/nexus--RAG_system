@@ -1,0 +1,290 @@
+warning: in the working copy of 'backend/pyproject.toml', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/uv.lock', LF will be replaced by CRLF the next time Git touches it
+[1mdiff --git a/backend/embeddings.py b/backend/embeddings.py[m
+[1mindex 39dbe5e..0f1863b 100644[m
+[1m--- a/backend/embeddings.py[m
+[1m+++ b/backend/embeddings.py[m
+[36m@@ -1,23 +1,48 @@[m
+[32m+[m
+ import os[m
+ [m
+ from dotenv import load_dotenv[m
+[31m-from openai import OpenAI[m
+[32m+[m[32mfrom google import genai[m
+[32m+[m[32mfrom google.genai import types[m
+ [m
+ from metrics import add_usage[m
+ [m
+ load_dotenv()[m
+ [m
+[31m-client = OpenAI(api_key=os.getenv("OPENAI_API_KEY", "not-set"))[m
+[31m-EMBED_MODEL = "text-embedding-3-small"[m
+[32m+[m[32mclient = genai.Client(api_key=os.getenv("GOOGLE_API_KEY"))[m
+[32m+[m[32mEMBED_MODEL = "gemini-embedding-001"[m
+[32m+[m[32mEMBED_DIMENSIONS = 1536[m
+[32m+[m[32mBATCH_SIZE = 100[m
+ [m
+ [m
+[31m-def embed_texts(texts: list[str]) -> list[list[float]]:[m
+[32m+[m[32mdef embed_texts([m
+[32m+[m[32m    texts: list[str],[m
+[32m+[m[32m    task_type: str = "RETRIEVAL_DOCUMENT",[m
+[32m+[m[32m) -> list[list[float]]:[m
+     vectors = [][m
+[31m-    for i in range(0, len(texts), 100):[m
+[31m-        batch = texts[i : i + 100][m
+[31m-        response = client.embeddings.create(model=EMBED_MODEL, input=batch)[m
+[31m-        usage = getattr(response, "usage", None)[m
+[31m-        if usage is not None:[m
+[31m-            add_usage(EMBED_MODEL, usage.total_tokens)[m
+[31m-        vectors.extend(item.embedding for item in response.data)[m
+[31m-    return vectors[m
+\ No newline at end of file[m
+[32m+[m
+[32m+[m[32m    for i in range(0, len(texts), BATCH_SIZE):[m
+[32m+[m[32m        batch = texts[i : i + BATCH_SIZE][m
+[32m+[m
+[32m+[m[32m        # Count tokens so Nexus can retain embedding usage metrics.[m
+[32m+[m[32m        token_response = client.models.count_tokens([m
+[32m+[m[32m            model=EMBED_MODEL,[m
+[32m+[m[32m            contents=batch,[m
+[32m+[m[32m        )[m
+[32m+[m
+[32m+[m[32m        response = client.models.embed_content([m
+[32m+[m[32m            model=EMBED_MODEL,[m
+[32m+[m[32m            contents=batch,[m
+[32m+[m[32m            config=types.EmbedContentConfig([m
+[32m+[m[32m                task_type=task_type,[m
+[32m+[m[32m                output_dimensionality=EMBED_DIMENSIONS,[m
+[32m+[m[32m            ),[m
+[32m+[m[32m        )[m
+[32m+[m
+[32m+[m[32m        add_usage(EMBED_MODEL, token_response.total_tokens)[m
+[32m+[m
+[32m+[m[32m        vectors.extend([m
+[32m+[m[32m            embedding.values for embedding in response.embeddings[m
+[32m+[m[32m        )[m
+[32m+[m
+[32m+[m[32m    return vectors[m
+[1mdiff --git a/backend/pyproject.toml b/backend/pyproject.toml[m
+[1mindex 7cc1c5f..f7e1041 100644[m
+[1m--- a/backend/pyproject.toml[m
+[1m+++ b/backend/pyproject.toml[m
+[36m@@ -10,6 +10,7 @@[m [mdependencies = [[m
+     "fastapi>=0.142.2",[m
+     "flashrank>=0.2.10",[m
+     "langchain-core>=1.6.6",[m
+[32m+[m[32m    "langchain-google-genai>=4.5,<5",[m
+     "langchain-mcp-adapters>=0.3.2",[m
+     "langchain-openai>=1.6.7",[m
+     "langgraph>=1.2.13",[m
+[1mdiff --git a/backend/uv.lock b/backend/uv.lock[m
+[1mindex 7fa3ffa..4f8f3c4 100644[m
+[1m--- a/backend/uv.lock[m
+[1m+++ b/backend/uv.lock[m
+[36m@@ -1,5 +1,5 @@[m
+ version = 1[m
+[31m-revision = 3[m
+[32m+[m[32mrevision = 5[m
+ requires-python = ">=3.12"[m
+ resolution-markers = [[m
+     "python_full_version >= '3.14'",[m
+[36m@@ -123,6 +123,7 @@[m [mdependencies = [[m
+     { name = "fastapi" },[m
+     { name = "flashrank" },[m
+     { name = "langchain-core" },[m
+[32m+[m[32m    { name = "langchain-google-genai" },[m
+     { name = "langchain-mcp-adapters" },[m
+     { name = "langchain-openai" },[m
+     { name = "langgraph" },[m
+[36m@@ -157,6 +158,7 @@[m [mrequires-dist = [[m
+     { name = "fastapi", specifier = ">=0.142.2" },[m
+     { name = "flashrank", specifier = ">=0.2.10" },[m
+     { name = "langchain-core", specifier = ">=1.6.6" },[m
+[32m+[m[32m    { name = "langchain-google-genai", specifier = ">=4.5,<5" },[m
+     { name = "langchain-mcp-adapters", specifier = ">=0.3.2" },[m
+     { name = "langchain-openai", specifier = ">=1.6.7" },[m
+     { name = "langgraph", specifier = ">=1.2.13" },[m
+[36m@@ -218,11 +220,11 @@[m [mredis = [[m
+ [m
+ [[package]][m
+ name = "certifi"[m
+[31m-version = "2026.7.22"[m
+[32m+[m[32mversion = "2026.11.20"[m
+ source = { registry = "https://pypi.org/simple" }[m
+[31m-sdist = { url = "https://files.pythonhosted.org/packages/a3/c2/24167ea9858356b47a87a50d39908bfdb72ceeefe0041586e704e5376b3a/certifi-2026.7.22.tar.gz", hash = "sha256:741e2c3b351ddf169a738da9f2c048608ff7f2c5cc02f1ebc6b118bb090d5d55", size = 138112, upload-time = "2026-07-22T03:35:12.644Z" }[m
+[32m+[m[32msdist = { url = "https://files.pythonhosted.org/packages/51/33/4cd27639502f010084bcef7a2036391dd637439901341ce1a530f36f6e51/certifi-2026.11.20.tar.gz", hash = "sha256:af1cb240a8133f105aa52684a3a3258339d7f2fd0bd4e2812698ff5cf5588c4e", size = 128901, upload-time = "2026-11-20T23:37:49.522Z" }[m
+ wheels = [[m
+[31m-    { url = "https://files.pythonhosted.org/packages/0b/a7/71ac2cff56fec219ed242bb11b8efb69fcc4bec75db06fb7bfe35de520e6/certifi-2026.7.22-py3-none-any.whl", hash = "sha256:62f22742b58a1a33014a2b6b706588a8d7e2a88ae7bd1a6ebe8c992928483775", size = 136983, upload-time = "2026-07-22T03:35:11.276Z" },[m
+[32m+[m[32m    { url = "https://files.pythonhosted.org/packages/6d/39/5eec3296860b94ac20bb8ed807725b88f6adfab3f343df592afd975f5f86/certifi-2026.11.20-py3-none-any.whl", hash = "sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f", size = 127913, upload-time = "2026-11-20T23:37:48.117Z" },[m
+ ][m
+ [m
+ [[package]][m
+[36m@@ -617,6 +619,15 @@[m [mwheels = [[m
+     { url = "https://files.pythonhosted.org/packages/5b/2a/4b1ea3f2180be251a5cff1e70c8a5b7994ffa5c8eab8937901f8a9db58fe/filelock-4.0.10-py3-none-any.whl", hash = "sha256:698048d158dc3c9e18cc5e88b3efdd4bd0e77d76686b22adb4511cc4b2c2f0db", size = 111193, upload-time = "2026-10-03T23:40:47.334Z" },[m
+ ][m
+ [m
+[32m+[m[32m[[package]][m
+[32m+[m[32mname = "filetype"[m
+[32m+[m[32mversion = "1.2.0"[m
+[32m+[m[32msource = { registry = "https://pypi.org/simple" }[m
+[32m+[m[32msdist = { url = "https://files.pythonhosted.org/packages/bb/29/745f7d30d47fe0f251d3ad3dc2978a23141917661998763bebb6da007eb1/filetype-1.2.0.tar.gz", hash = "sha256:66b56cd6474bf41d8c54660347d37afcc3f7d1970648de365c102ef77548aadb", size = 998020, upload-time = "2022-11-02T17:34:04.141Z" }[m
+[32m+[m[32mwheels = [[m
+[32m+[m[32m    { url = "https://files.pythonhosted.org/packages/18/79/1b8fa1bb3568781e84c9200f951c735f3f157429f44be0495da55894d620/filetype-1.2.0-py2.py3-none-any.whl", hash = "sha256:7ce71b6880181241cf7ac8697a2f1eb6a8bd9b429f7ad6d27b8db9ba5f1c2d25", size = 19970, upload-time = "2022-11-02T17:34:01.425Z" },[m
+[32m+[m[32m][m
+[32m+[m
+ [[package]][m
+ name = "flashrank"[m
+ version = "0.2.10"[m
+[36m@@ -650,6 +661,45 @@[m [mwheels = [[m
+     { url = "https://files.pythonhosted.org/packages/6c/c0/a98505f18594f1bce828bb159cec0fcf9860562f1a2c85913409fc8f3d9e/fsspec-2026.9.0-py3-none-any.whl", hash = "sha256:8dd6e646e99ea382bd85f97a45e6b526a442d79423a7dc673f1e2756d05fcb5f", size = 221738, upload-time = "2026-09-18T17:50:41.341Z" },[m
+ ][m
+ [m
+[32m+[m[32m[[package]][m
+[32m+[m[32mname = "google-auth"[m
+[32m+[m[32mversion = "2.63.1"[m
+[32m+[m[32msource = { registry = "https://pypi.org/simple" }[m
+[32m+[m[32mdependencies = [[m
+[32m+[m[32m    { name = "cryptography" },[m
+[32m+[m[32m    { name = "pyasn1-modules" },[m
+[32m+[m[32m][m
+[32m+[m[32msdist = { url = "https://files.pythonhosted.org/packages/35/0e/e8125c650f126f8703feabca892277f258af7c761fd93f7d51a404e56d75/google_auth-2.63.1.tar.gz", hash = "sha256:f69f387dba9abe536fec87483a749485f2ef0c81bfa79f609d9873e57054a1a5", size = 409098, upload-time = "2026-11-21T20:36:15.511Z" }[m
+[32m+[m[32mwheels = [[m
+[32m+[m[32m    { url = "https://files.pythonhosted.org/packages/10/21/868ddea6de119b3e47ee0ae8de70bffabb6c0fe8a6f395ea62bdfb2ec062/google_auth-2.63.1-py3-none-any.whl", hash = "sha256:3c977ca57114a302c2589f3a24be7ca1b6862d30da7619f4230a78809f58a0e9", size = 271264, upload-time = "2026-11-21T20:36:13.886Z" },[m
+[32m+[m[32m][m
+[32m+[m
+[32m+[m[32m[package.optional-dependencies][m
+[32m+[m[32mrequests = [[m
+[32m+[m[32m    { name = "requests" },[m
+[32m+[m[32m][m
+[32m+[m
+[32m+[m[32m[[package]][m
+[32m+[m[32mname = "google-genai"[m
+[32m+[m[32mversion = "3.6.1"[m
+[32m+[m[32msource = { registry = "https://pypi.org/simple" }[m
+[32m+[m[32mdependencies = [[m
+[32m+[m[32m    { name = "anyio" },[m
+[32m+[m[32m    { name = "distro" },[m
+[32m+[m[32m    { name = "google-auth", extra = ["requests"] },[m
+[32m+[m[32m    { name = "httpx2" },[m
+[32m+[m[32m    { name = "pydantic" },[m
+[32m+[m[32m    { name = "requests" },[m
+[32m+[m[32m    { name = "sniffio" },[m
+[32m+[m[32m    { name = "tenacity" },[m
+[32m+[m[32m    { name = "typing-extensions" },[m
+[32m+[m[32m    { name = "websockets" },[m
+[32m+[m[32m][m
+[32m+[m[32msdist = { url = "https://files.pythonhosted.org/packages/0f/15/ecebc770eb7edec0e588498d6b872aff6091ce1af1a9c503bd70b5a1ea7a/google_genai-3.6.1.tar.gz", hash = "sha256:dfd4120a15ba5aff6a3de8a85d76e1d5d0af65c70a54c459b1c5e76f503e46e7", size = 885277, upload-time = "2026-11-18T22:18:48.819Z" }[m
+[32m+[m[32mwheels = [[m
+[32m+[m[32m    { url = "https://files.pythonhosted.org/packages/c0/1a/576adc030b48c7491b33ab94b96521151ef5b956552c0057628ef39c69bb/google_genai-3.6.1-py3-none-any.whl", hash = "sha256:4b35064da644f61d7e5f6c0e9406bf63b945e7e96b4af18cadb3371cbc3acf74", size = 1472097, upload-time = "2026-11-18T22:18:46.803Z" },[m
+[32m+[m[32m][m
+[32m+[m
+ [[package]][m
+ name = "h11"[m
+ version = "0.16.0"[m
+[36m@@ -998,9 +1048,10 @@[m [mredis = [[m
+ [m
+ [[package]][m
+ name = "langchain-core"[m
+[31m-version = "1.6.6"[m
+[32m+[m[32mversion = "1.8.5"[m
+ source = { registry = "https://pypi.org/simple" }[m
+ dependencies = [[m
+[32m+[m[32m    { name = "certifi" },[m
+     { name = "httpx" },[m
+     { name = "jsonpatch" },[m
+     { name = "langchain-protocol" },[m
+[36m@@ -1012,9 +1063,24 @@[m [mdependencies = [[m
+     { name = "typing-extensions" },[m
+     { name = "uuid-utils" },[m
+ ][m
+[31m-sdist = { url = "https://files.pythonhosted.org/packages/18/87/9e5d393bbcec068c51becc255a15aacfd8a14ac5826179751c1c320e5258/langchain_core-1.6.6.tar.gz", hash = "sha256:67616d984c085009be2c381c2efd330d32429a58aebab295b4f51b6573964511", size = 1007227, upload-time = "2026-09-29T14:52:54.598Z" }[m
+[32m+[m[32msdist = { url = "https://files.pythonhosted.org/packages/8d/6c/467e7f073aa29d8b9338f699545b8618ec6fd221ec838711dea902455246/langchain_core-1.8.5.tar.gz", hash = "sha256:f0391367c1058ccec34dc248238415d8fccfa42db1727b937357888ff1da75cb", size = 1026333, upload-time = "2026-11-25T21:52:26.149Z" }[m
+[32m+[m[32mwheels = [[m
+[32m+[m[32m    { url = "https://files.pythonhosted.org/packages/b5/db/d7dcfa7e409ed07d347924d2a666e3daedef9acff9a438a2350a1aa8c3b6/langchain_core-1.8.5-py3-none-any.whl", hash = "sha256:4eb6ee72e5ef130ab0aef0d7dc3ea0f1ab8f974339c271c4c8a8b92f148fcfac", size = 591373, upload-time = "2026-11-25T21:52:24.346Z" },[m
+[32m+[m[32m][m
+[32m+[m
+[32m+[m[32m[[package]][m
+[32m+[m[32mname = "langchain-google-genai"[m
+[32m+[m[32mversion = "4.5.3"[m
+[32m+[m[32msource = { registry = "https://pypi.org/simple" }[m
+[32m+[m[32mdependencies = [[m
+[32m+[m[32m    { name = "filetype" },[m
+[32m+[m[32m    { name = "google-genai" },[m
+[32m+[m[32m    { name = "langchain-core" },[m
+[32m+[m[32m    { name = "pydantic" },[m
+[32m+[m[32m][m
+[32m+[m[32msdist = { url = "https://files.pythonhosted.org/packages/f8/c6/68fbd8feb85112e6b4359b4c742127b31603aff45beddaf5d64b3004c390/langchain_google_genai-4.5.3.tar.gz", hash = "sha256:a68e4f605ead52670d64fcc7923caa96edc0894d8d75d7aa0ae4591106a25260", size = 377406, upload-time = "2026-11-25T21:59:00.289Z" }[m
+ wheels = [[m
+[31m-    { url = "https://files.pythonhosted.org/packages/90/10/8c00b4dc094886314c907ec7ead258dfee28948cf44175976cc4fba9aba8/langchain_core-1.6.6-py3-none-any.whl", hash = "sha256:d9a71e312ab7443701238750e04a57aefc037c4f1ec82837c8a1609d9a14a9b1", size = 572080, upload-time = "2026-09-29T14:52:53.213Z" },[m
+[32m+[m[32m    { url = "https://files.pythonhosted.org/packages/96/f5/37ab9427864552df6fc8279d29443e068e70ba418d7f48bfa4dbf8a6db57/langchain_google_genai-4.5.3-py3-none-any.whl", hash = "sha256:109694b0425cec252fa12f722dab31898543d75f362826f12d902bfb96439056", size = 92442, upload-time = "2026-11-25T21:58:59.333Z" },[m
+ ][m
+ [m
+ [[package]][m
+[36m@@ -1048,14 +1114,14 @@[m [mwheels = [[m
+ [m
+ [[package]][m
+ name = "langchain-protocol"[m
+[31m-version = "0.0.19"[m
+[32m+[m[32mversion = "0.0.22"[m
+ source = { registry = "https://pypi.org/simple" }[m
+ dependencies = [[m
+     { name = "typing-extensions" },[m
+ ][m
+[31m-sdist = { url = "https://files.pythonhosted.org/packages/14/56/913599f2f9cec8524868929f12d72b2ede377a6056ca8a40a32bdadfa535/langchain_protocol-0.0.19.tar.gz", hash = "sha256:79d90a1425122ac87e8052e2ec054fbd09c3edbf341bdfb6397112a495c7bf8c", size = 6265, upload-time = "2026-08-26T21:12:00.703Z" }[m
+[32m+[m[32msdist = { url = "https://files.pythonhosted.org/packages/a2/5c/94ffa0c0b9445ac284bf7c0aebf2fa3a32bdf27c20aaf2f061746375b670/langchain_protocol-0.0.22.tar.gz", hash = "sha256:61267bc9f478c9df35ccdafd9fdf556b2698435232d59def54b3809bb02585bb", size = 6508, upload-time = "2026-11-19T15:47:56.068Z" }[m
+ wheels = [[m
+[31m-    { url = "https://files.pythonhosted.org/packages/80/c9/f6cbf357d48ccbd18bb394433b1fd7ad9be004eed9377ad08bb85777e5e6/langchain_protocol-0.0.19-py3-none-any.whl", hash = "sha256:4cdf879a492a35980fd859ae792d3c65458ccaae504e183c9a10d7eac1f0720f", size = 7327, upload-time = "2026-08-26T21:11:59.781Z" },[m
+[32m+[m[32m    { url = "https://files.pythonhosted.org/packages/71/0a/e96b6ca3b5a7d91af31fd82aee42e65beb6bbe884587e27df5460feee486/langchain_protocol-0.0.22-py3-none-any.whl", hash = "sha256:d264998a507b735320c15a7b366051cbf41e21f771bea1b03a911f2c58af02e7", size = 7579, upload-time = "2026-11-19T15:47:55.109Z" },[m
+ ][m
+ [m
+ [[package]][m
+[36m@@ -1119,7 +1185,7 @@[m [mwheels = [[m
+ [m
+ [[package]][m
+ name = "langsmith"[m
+[31m-version = "0.14.4"[m
+[32m+[m[32mversion = "0.16.2"[m
+ source = { registry = "https://pypi.org/simple" }[m
+ dependencies = [[m
+     { name = "anyio" },[m
+[36m@@ -1137,9 +1203,9 @@[m [mdependencies = [[m
+     { name = "xxhash" },[m
+     { name = "zstandard" },[m
+ ][m
+[31m-sdist = { url = "https://files.pythonhosted.org/packages/15/b9/10243797b942e7475ae21545fde1be484958672ae5c2f377f781c761a375/langsmith-0.14.4.tar.gz", hash = "sha256:a340199fcd2af60358f09dd1d7011bf7282f0d46a98aaa101bc7a521746da764", size = 4968005, upload-time = "2026-10-02T17:16:37.074Z" }[m
+[32m+[m[32msdist = { url = "https://files.pythonhosted.org/packages/bb/6b/83233750eaa407df7d1c14df1fd0ed3be866fac5d185d7f879aa434b6b2f/langsmith-0.16.2.tar.gz", hash = "sha256:991592265e5ae7087d5ce0b77545ea593f0e4648e8f23178b12bb44be4ac3f96", size = 5128033, upload-time = "2026-11-24T15:03:07.309Z" }[m
+ wheels = [[m
+[31m-    { url = "https://files.pythonhosted.org/packages/e4/1f/5c2919fef6e3cf15167699abeb069a371d68da14a0e5cab89eeea11261d7/langsmith-0.14.4-py3-none-any.whl", hash = "sha256:ae0d98c2b0f9292ef7e12451d480937d79a0e7dcf2412ba847de6f053391b44a", size = 813097, upload-time = "2026-10-02T17:16:34.724Z" },[m
+[32m+[m[32m    { url = "https://files.pythonhosted.org/packages/e6/1f/019524e293177be400f4f2e35c757e633763020e8d5dead75729b93a276a/langsmith-0.16.2-py3-none-any.whl", hash = "sha256:9553b6fa4d7520d4a0e597ffa2630002b3d5878248baa815917dab2d3e89bc4c", size = 1041005, upload-time = "2026-11-24T15:03:05.057Z" },[m
+ ][m
+ [m
+ [[package]][m
+[36m@@ -1762,6 +1828,27 @@[m [margon2 = [[m
+     { name = "argon2-cffi" },[m
+ ][m
+ [m
+[32m+[m[32m[[package]][m
+[32m+[m[32mname = "pyasn1"[m
+[32m+[m[32mversion = "0.6.5"[m
+[32m+[m[32msource = { registry = "https://pypi.org/simple" }[m
+[32m+[m[32msdist = { url = "https://files.pythonhosted.org/packages/88/7e/3c0da41061a2021cac7cd524fd57092adbe5b515e8bf9005702e366802e2/pyasn1-0.6.5.tar.gz", hash = "sha256:6b11616a6bcf3a40e635f082bb232fa57b5e0dd7f517bd7ddd69ec3794508a47", size = 155152, upload-time = "2026-10-27T06:32:49.125Z" }[m
+[32m+[m[32mwheels = [[m
+[32m+[m[32m    { url = "https://files.pythonhosted.org/packages/19/1f/3eefd5c84c35cae44549ce1c7f7e58f7945b34f5a6bce07a135438522073/pyasn1-0.6.5-py3-none-any.whl", hash = "sha256:4017b0fce125096b8573b39c989fdb1a4b19cf761e683398184550fea0e66587", size = 84807, upload-time = "2026-10-27T06:32:48.045Z" },[m
+[32m+[m[32m][m
+[32m+[m
+[32m+[m[32m[[package]][m
+[32m+[m[32mname = "pyasn1-modules"[m
+[32m+[m[32mversion = "0.4.2"[m
+[32m+[m[32msource = { registry = "https://pypi.org/simple" }[m
+[32m+[m[32mdependencies = [[m
+[32m+[m[32m    { name = "pyasn1" },[m
+[32m+[m[32m][m
+[32m+[m[32msdist = { url = "https://files.pythonhosted.org/packages/e9/e6/78ebbb10a8c8e4b61a59249394a4a594c1a7af95593dc933a349c8d00964/pyasn1_modules-0.4.2.tar.gz", hash = "sha256:677091de870a80aae844b1ca6134f54652fa2c8c5a52aa396440ac3106e941e6", size = 307892, upload-time = "2025-03-28T02:41:22.17Z" }[m
+[32m+[m[32mwheels = [[m
+[32m+[m[32m    { url = "https://files.pythonhosted.org/packages/47/8d/d529b5d697919ba8c11ad626e835d4039be708a35b0d22de83a269a6682c/pyasn1_modules-0.4.2-py3-none-any.whl", hash = "sha256:29253a9207ce32b64c3ac6600edc75368f98473906e8fd1043bd6b5b1de2c14a", size = 181259, upload-time = "2025-03-28T02:41:19.028Z" },[m
+[32m+[m[32m][m
+[32m+[m
+ [[package]][m
+ name = "pycparser"[m
+ version = "3.0"[m

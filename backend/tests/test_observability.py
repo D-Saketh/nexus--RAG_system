@@ -13,32 +13,65 @@ from test_safety import call_tool
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-class FakeOpenAI:
-    """Pretends to be the AI. It answers with a fixed text and reports token counts."""
+
+class FakeGeminiChat:
+    """Pretends to be a Gemini LangChain chat model."""
 
     def __init__(self, text, prompt_tokens=120, completion_tokens=30):
         self.text = text
+        self.prompt_tokens = prompt_tokens
+        self.completion_tokens = completion_tokens
 
-        def create(**kwargs):
-            for i in range(0, len(self.text), 9):
-                yield NS(choices=[NS(delta=NS(content=self.text[i : i + 9]))], usage=None)
-            yield NS(choices=[], usage=NS(prompt_tokens=prompt_tokens, completion_tokens=completion_tokens))
+    def stream(self, messages):
+        # Simulate streaming the answer in small text chunks.
+        for i in range(0, len(self.text), 9):
+            yield NS(
+                content=self.text[i : i + 9],
+                usage_metadata=None,
+            )
 
-        self.chat = NS(completions=NS(create=create))
+        # LangChain exposes token usage on the final chunk.
+        yield NS(
+            content="",
+            usage_metadata={
+                "input_tokens": self.prompt_tokens,
+                "output_tokens": self.completion_tokens,
+                "total_tokens": self.prompt_tokens + self.completion_tokens,
+            },
+        )
+
+    def invoke(self, messages):
+        # Simulate a non-streaming response.
+        return NS(
+            content=self.text,
+            usage_metadata={
+                "input_tokens": self.prompt_tokens,
+                "output_tokens": self.completion_tokens,
+                "total_tokens": self.prompt_tokens + self.completion_tokens,
+            },
+        )
+
 
 
 class FakeEmbeddings:
-    """Pretends to be the embeddings service. Every call 'uses' 1000 tokens."""
+    """Pretends to be the Gemini embeddings service."""
 
     def __init__(self, tokens=1000):
-        def create(model, input):
+        def count_tokens(model, contents):
+            return NS(total_tokens=tokens)
+
+        def embed_content(model, contents, config=None):
             return NS(
-                data=[NS(embedding=[0.1] * 1536) for _ in input],
-                usage=NS(total_tokens=tokens),
+                embeddings=[
+                    NS(values=[0.1] * 1536)
+                    for _ in contents
+                ]
             )
 
-        self.embeddings = NS(create=create)
-
+        self.models = NS(
+            count_tokens=count_tokens,
+            embed_content=embed_content,
+        )
 
 def ask(client, user, workspace_id=None, question="what does it cost?"):
     r = client.post(
@@ -101,7 +134,7 @@ def test_requests_are_logged_as_json_with_ids_only(client, new_user, upload, mon
     a = new_user("a")
     capsys.readouterr()  # forget what was printed before
 
-    monkeypatch.setattr(chat, "client", FakeOpenAI("It costs 40 (secret.txt)."))
+    monkeypatch.setattr(chat, "client", FakeGeminiChat("It costs 40 (secret.txt)."))
     upload(a, a.workspace_id, "secret.txt", "TOPSECRETFILETEXT costs 40 pesos")
     r = ask(client, a, question="TOPSECRETQUESTION how much?")
 
@@ -151,13 +184,13 @@ def test_a_question_is_saved_with_tokens_cost_and_step_times(client, new_user, u
 
     a = new_user("a")
     upload(a, a.workspace_id, "menu.txt", "Coffee costs 40 pesos.")
-    monkeypatch.setattr(chat, "client", FakeOpenAI("It costs 40 (menu.txt).", 120, 30))
+    monkeypatch.setattr(chat, "client", FakeGeminiChat("It costs 40 (menu.txt).", 120, 30))
     ask(client, a)
 
     row = usage_rows(a.workspace_id, "chat")[-1]
     assert row.user_id == a.user_id and row.status == 200
     assert (row.input_tokens, row.output_tokens) == (120, 30)
-    assert row.cost_usd == pytest.approx(0.000036)
+    assert row.cost_usd == pytest.approx(0.000111)
     assert row.duration_ms >= 0
     assert {"rewrite", "search", "first_token", "answer"} <= set(row.details["steps_ms"])
 
@@ -178,7 +211,7 @@ def test_embedding_tokens_are_counted_for_reading_and_for_search(client, new_use
     upload(a, a.workspace_id, "notes.txt", "some notes about okapis")
     ingest_row = usage_rows(a.workspace_id, "ingest")[-1]
     assert ingest_row.embed_tokens == 1000
-    assert ingest_row.cost_usd == pytest.approx(0.00002)
+    assert ingest_row.cost_usd == pytest.approx(0.00015)
     assert ingest_row.workspace_id == a.workspace_id and ingest_row.user_id == a.user_id
 
     client.post(f"/workspaces/{a.workspace_id}/search", headers=a.headers, json={"query": "okapis"})
@@ -199,7 +232,7 @@ def test_a_failure_to_save_numbers_never_breaks_the_request(client, new_user, mo
     import metrics
 
     a = new_user("a")
-    monkeypatch.setattr(chat, "client", FakeOpenAI("hello"))
+    monkeypatch.setattr(chat, "client", FakeGeminiChat("hello"))
 
     def broken(*args, **kwargs):
         raise RuntimeError("database is down")
@@ -217,7 +250,7 @@ def test_usage_page_adds_up_and_stays_inside_the_workspace(client, new_user, upl
     import chat
 
     a, b = new_user("a"), new_user("b")
-    monkeypatch.setattr(chat, "client", FakeOpenAI("ok", 100, 20))
+    monkeypatch.setattr(chat, "client", FakeGeminiChat("ok", 100, 20))
     for _ in range(3):
         ask(client, a)
     ask(client, b)  # someone else's usage must not show up for a
@@ -226,10 +259,10 @@ def test_usage_page_adds_up_and_stays_inside_the_workspace(client, new_user, upl
     chat_stats = [k for k in stats["by_kind"] if k["kind"] == "chat"][0]
     assert chat_stats["requests"] == 3 and chat_stats["errors"] == 0
     assert chat_stats["input_tokens"] == 300 and chat_stats["output_tokens"] == 60
-    assert chat_stats["cost_usd"] == pytest.approx(3 * 0.000027)
+    assert chat_stats["cost_usd"] == pytest.approx(3 * 0.00008)
     assert chat_stats["avg_ms"] >= 0 and chat_stats["p95_ms"] >= 0
     assert stats["total"]["requests"] == 3
-    assert stats["total"]["cost_usd"] == pytest.approx(3 * 0.000027)
+    assert stats["total"]["cost_usd"] == pytest.approx(3 * 0.00008)
     assert sum(d["requests"] for d in stats["by_day"]) == 3
 
 

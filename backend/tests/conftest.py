@@ -36,15 +36,19 @@ os.environ["REDIS_URL"] = ""  # tests count requests in memory, never in your re
 os.environ.setdefault("OPENAI_API_KEY", "not-used-in-tests")
 
 
-def fake_embed_texts(texts):
-    """Same text -> same vector. No OpenAI calls, no cost."""
+def fake_embed_texts(
+    texts: list[str],
+    task_type: str = "RETRIEVAL_DOCUMENT",
+) -> list[list[float]]:
+    """Generate deterministic test vectors without calling an AI API."""
     vectors = []
-    for t in texts:
-        digest = hashlib.sha256(t.encode()).digest()
-        base = [(b - 128) / 128 for b in digest]
-        vectors.append((base * 48)[:1536])
-    return vectors
 
+    for text in texts:
+        digest = hashlib.sha256(text.encode()).digest()
+        base = [(byte - 128) / 128 for byte in digest]
+        vectors.append((base * 48)[:1536])
+
+    return vectors
 
 @pytest.fixture(scope="session", autouse=True)
 def prepare_database(tmp_path_factory):

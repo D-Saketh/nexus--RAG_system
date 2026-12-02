@@ -1,3 +1,9 @@
+import os
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
 from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
 from langchain_mcp_adapters.client import MultiServerMCPClient
 from langgraph.errors import GraphRecursionError
@@ -21,13 +27,19 @@ Never write links or images unless the user asked for a link that appears in a p
 
 
 
-AGENT_MODEL = "gpt-4o-mini"
+AGENT_MODEL = os.getenv(
+    "AGENT_MODEL",
+    os.getenv("CHAT_MODEL", "gemini-3.5-flash-lite"),
+)
 
 
 def get_model():
-    from langchain_openai import ChatOpenAI
+    from langchain_google_genai import ChatGoogleGenerativeAI
 
-    return ChatOpenAI(model=AGENT_MODEL, temperature=0)
+    return ChatGoogleGenerativeAI(
+        model=AGENT_MODEL,
+        temperature=0,
+    )
 
 
 async def build_agent(model, mcp_url: str, token: str):
